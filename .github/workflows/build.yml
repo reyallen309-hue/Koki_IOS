@@ -1,0 +1,30 @@
+name: Build KOKI IOS IPA
+
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar Icono
+        run: |
+          mkdir -p Assets.xcassets/AppIcon.appiconset
+          echo '{"info":{"author":"xcode","version":1}}' > Assets.xcassets/Contents.json
+          echo '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > Assets.xcassets/AppIcon.appiconset/Contents.json
+          FOTO=$(find . -maxdepth 1 \( -iname "*.png" -o -iname "*.jpg" -o -iname "*.jpeg" \) | head -n 1)
+          if [ -n "$FOTO" ]; then
+            sips -s format png -z 1024 1024 "$FOTO" --out Assets.xcassets/AppIcon.appiconset/icon.png
+          fi
+      - name: Generar y Compilar
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project KOKI_IOS.xcodeproj -scheme KOKI_IOS -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/KOKI_IOS.app Payload/
+          zip -r KOKI_IOS.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KOKI-IOS-IPA
+          path: KOKI_IOS.ipa
