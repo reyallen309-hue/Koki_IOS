@@ -34,27 +34,21 @@ struct MainTabView: View {
                 estadoLog: $estadoLog,
                 alBorrar: borrarPaquete
             )
-            .tabItem {
-                Label("Inicio", systemImage: "house.fill")
-            }
+            .tabItem { Label("Inicio", systemImage: "house.fill") }
             .tag(0)
 
             InstaladosView(
                 paquetes: $paquetes,
                 estadoLog: $estadoLog
             )
-            .tabItem {
-                Label("Instalados", systemImage: "shippingbox.fill")
-            }
+            .tabItem { Label("Instalados", systemImage: "shippingbox.fill") }
             .tag(1)
 
             ArchivosView(
                 paquetes: $paquetes,
                 mostrandoImportador: $mostrandoImportador
             )
-            .tabItem {
-                Label("Archivos", systemImage: "folder.fill")
-            }
+            .tabItem { Label("Archivos", systemImage: "folder.fill") }
             .tag(2)
         }
         .tint(.red)
@@ -83,7 +77,7 @@ struct MainTabView: View {
             }
         }
         cargarPaquetes()
-        estadoLog = copiados > 0 ? "[OK] \(copiados) paquete(s) .3105 importado(s)." : "[!] Error al importar."
+        estadoLog = copiados > 0 ? "[OK] \(copiados) paquete(s) importado(s)." : "[!] Error al importar."
     }
 
     func borrarPaquete(at offsets: IndexSet) {
@@ -94,7 +88,6 @@ struct MainTabView: View {
     }
 }
 
-// MARK: - Pestaña 1: Inicio
 struct InicioView: View {
     @Binding var paquetes: [PaqueteItem]
     @Binding var mostrandoImportador: Bool
@@ -139,9 +132,7 @@ struct InicioView: View {
                             .foregroundColor(.green)
                             .cornerRadius(8)
                     }
-
                     Divider()
-
                     HStack {
                         Text("Motor detectado:")
                             .font(.caption)
@@ -212,7 +203,6 @@ struct InicioView: View {
     }
 }
 
-// MARK: - Vista de Detalles estilo Trompa (Patch Information + Export .3105)
 struct DetallePaqueteView: View {
     @Binding var paquete: PaqueteItem
     @Binding var estadoLog: String
@@ -221,12 +211,10 @@ struct DetallePaqueteView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                // Título del paquete
                 Text(paquete.nombre)
                     .font(.title2.bold())
                     .padding(.horizontal)
 
-                // Sección: Información del Parche
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Información del Parche")
                         .font(.subheadline.bold())
@@ -263,6 +251,12 @@ struct DetallePaqueteView: View {
                     .padding(.horizontal)
                 }
 
-                // Sección: Acciones (Apply Patch y Export .3105)
                 VStack(alignment: .leading, spacing: 8) {
                     VStack(spacing: 0) {
+                        Button(action: {
+                            paquete.estaActivo.toggle()
+                            estadoLog = paquete.estaActivo
+                                ? "[OK] Parche \(paquete.nombre) activado."
+                                : "[*] Parche \(paquete.nombre) restaurado."
+                        }) {
+                            HStack(spacing: 12) {
