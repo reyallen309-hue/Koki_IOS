@@ -5,8 +5,7 @@ import UniformTypeIdentifiers
 struct KokiIOSApp: App {
     var body: some Scene {
         WindowGroup {
-            MainTabView()
-                .preferredColorScheme(.dark)
+            MainTabView().preferredColorScheme(.dark)
         }
     }
 }
@@ -19,244 +18,199 @@ struct PaqueteItem: Identifiable, Hashable {
 }
 
 struct MainTabView: View {
-    @State private var tabSeleccionada = 0
+    @State private var tab = 0
     @State private var paquetes: [PaqueteItem] = []
-    @State private var mostrandoImportador = false
-    @State private var estadoLog = "Esperando acción..."
-    
+    @State private var importando = false
+    @State private var log = "Esperando acción..."
     let docsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
 
     var body: some View {
-        TabView(selection: $tabSeleccionada) {
-            InicioView(
-                paquetes: $paquetes,
-                mostrandoImportador: $mostrandoImportador,
-                estadoLog: $estadoLog,
-                alBorrar: borrarPaquete
-            )
-            .tabItem { Label("Inicio", systemImage: "house.fill") }
-            .tag(0)
-
-            InstaladosView(
-                paquetes: $paquetes,
-                estadoLog: $estadoLog
-            )
-            .tabItem { Label("Instalados", systemImage: "shippingbox.fill") }
-            .tag(1)
-
-            ArchivosView(
-                paquetes: $paquetes,
-                mostrandoImportador: $mostrandoImportador
-            )
-            .tabItem { Label("Archivos", systemImage: "folder.fill") }
-            .tag(2)
+        TabView(selection: $tab) {
+            InicioView(paquetes: $paquetes, importando: $importando, log: $log, alBorrar: borrar)
+                .tabItem { Label("Inicio", systemImage: "house.fill") }.tag(0)
+            InstaladosView(paquetes: $paquetes, log: $log)
+                .tabItem { Label("Instalados", systemImage: "shippingbox.fill") }.tag(1)
+            ArchivosView(paquetes: $paquetes, importando: $importando)
+                .tabItem { Label("Archivos", systemImage: "folder.fill") }.tag(2)
         }
         .tint(.red)
-        .onAppear(perform: cargarPaquetes)
-        .sheet(isPresented: $mostrandoImportador) {
-            SelectorNativoArchivos { urls in
-                importarArchivos(urls)
-            }
+        .onAppear(perform: cargar)
+        .sheet(isPresented: $importando) {
+            SelectorArchivos { importar($0) }
         }
     }
 
-    func cargarPaquetes() {
+    func cargar() {
         let urls = (try? FileManager.default.contentsOfDirectory(at: docsURL, includingPropertiesForKeys: nil)) ?? []
-        paquetes = urls.map { PaqueteItem(url: $0, estaActivo: false) }
+        paquetes = urls.map { PaqueteItem(url: $0) }
     }
 
-    func importarArchivos(_ urls: [URL]) {
-        var copiados = 0
+    func importar(_ urls: [URL]) {
         for url in urls {
-            let acceso = url.startAccessingSecurityScopedResource()
-            defer { if acceso { url.stopAccessingSecurityScopedResource() } }
-            let destino = docsURL.appendingPathComponent(url.lastPathComponent)
-            try? FileManager.default.removeItem(at: destino)
-            if (try? FileManager.default.copyItem(at: url, to: destino)) != nil {
-                copiados += 1
-            }
+            let ok = url.startAccessingSecurityScopedResource()
+            defer { if ok { url.stopAccessingSecurityScopedResource() } }
+            let dest = docsURL.appendingPathComponent(url.lastPathComponent)
+            try? FileManager.default.removeItem(at: dest)
+            try? FileManager.default.copyItem(at: url, to: dest)
         }
-        cargarPaquetes()
-        estadoLog = copiados > 0 ? "[OK] \(copiados) paquete(s) importado(s)." : "[!] Error al importar."
+        cargar()
+        log = "[OK] \(urls.count) paquete(s) importado(s)."
     }
 
-    func borrarPaquete(at offsets: IndexSet) {
-        for index in offsets {
-            try? FileManager.default.removeItem(at: paquetes[index].url)
-        }
-        cargarPaquetes()
+    func borrar(at offsets: IndexSet) {
+        offsets.forEach { try? FileManager.default.removeItem(at: paquetes[$0].url) }
+        cargar()
     }
 }
 
 struct InicioView: View {
     @Binding var paquetes: [PaqueteItem]
-    @Binding var mostrandoImportador: Bool
-    @Binding var estadoLog: String
+    @Binding var importando: Bool
+    @Binding var log: String
     var alBorrar: (IndexSet) -> Void
-    
-    let versionSistema = UIDevice.current.systemVersion
+    let ver = UIDevice.current.systemVersion
 
-    var tieneJailbreak: Bool {
-        let rutasJB = ["/Applications/Cydia.app", "/var/jb", "/usr/sbin/sshd", "/bin/bash"]
-        return rutasJB.contains { FileManager.default.fileExists(atPath: $0) }
-    }
-
-    var motorRecomendado: String {
-        let partes = versionSistema.split(separator: ".").compactMap { Int($0) }
-        guard partes.count >= 2 else { return "Estándar" }
-        if tieneJailbreak { return "Root / Jailbreak" }
-        if partes[0] == 16 {
-            if partes[1] <= 1 { return "MacDirtyCow (16.0 - 16.1.2)" }
-            if partes[1] <= 6 { return "KFD Kernel (16.2 - 16.6.1)" }
-            return "iOS 16.7+ (Sandbox / Palera1n)"
-        }
-        return "iOS \(partes[0])+ (Sparse / Sandbox)"
+    var motor: String {
+        let p = ver.split(separator: ".").compactMap { Int($0) }
+        if ["/Applications/Cydia.app", "/var/jb"].contains(where: { FileManager.default.fileExists(atPath: $0) }) { return "Root / Jailbreak" }
+        if p.count >= 2 && p[0] == 16 { return p[1] <= 1 ? "MacDirtyCow" : (p[1] <= 6 ? "KFD Kernel" : "iOS 16.7+ (Palera1n)") }
+        return "iOS \(p.first ?? 16)+ (Sparse)"
     }
 
     var body: some View {
         NavigationView {
-            VStack(spacing: 16) {
-                VStack(spacing: 10) {
+            VStack(spacing: 14) {
+                VStack(spacing: 8) {
                     HStack {
-                        Image(systemName: "k.circle.fill")
-                            .font(.title2)
-                            .foregroundColor(.red)
-                        Text("KOKI IOS")
-                            .font(.title2.bold())
+                        Image(systemName: "k.circle.fill").font(.title2).foregroundColor(.red)
+                        Text("KOKI IOS").font(.title2.bold())
                         Spacer()
-                        Text("iOS \(versionSistema)")
-                            .font(.caption.bold())
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.green.opacity(0.25))
-                            .foregroundColor(.green)
-                            .cornerRadius(8)
+                        Text("iOS \(ver)").font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(Color.green.opacity(0.25)).foregroundColor(.green).cornerRadius(8)
                     }
                     Divider()
                     HStack {
-                        Text("Motor detectado:")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                        Text("Motor:").font(.caption).foregroundColor(.secondary)
                         Spacer()
-                        Text(motorRecomendado)
-                            .font(.caption.monospaced())
-                            .foregroundColor(.green)
+                        Text(motor).font(.caption.monospaced()).foregroundColor(.green)
                     }
-                }
-                .padding()
-                .background(Color(UIColor.secondarySystemBackground))
-                .cornerRadius(16)
-                .padding(.horizontal)
+                }.padding().background(Color(UIColor.secondarySystemBackground)).cornerRadius(16).padding(.horizontal)
 
                 List {
-                    Section(header: Text("Paquetes .3105 Importados")) {
+                    Section(header: Text("Paquetes .3105")) {
                         if paquetes.isEmpty {
-                            Text("Toca el botón rojo para importar un archivo .3105")
-                                .foregroundColor(.secondary)
-                                .font(.subheadline)
+                            Text("Toca el botón rojo para importar un .3105").foregroundColor(.secondary).font(.subheadline)
                         } else {
-                            ForEach($paquetes) { $paquete in
-                                NavigationLink(destination: DetallePaqueteView(paquete: $paquete, estadoLog: $estadoLog)) {
+                            ForEach($paquetes) { $item in
+                                NavigationLink(destination: DetalleView(paquete: $item, log: $log)) {
                                     HStack {
-                                        Image(systemName: "shippingbox.fill")
-                                            .foregroundColor(.red)
+                                        Image(systemName: "shippingbox.fill").foregroundColor(.red)
                                         VStack(alignment: .leading) {
-                                            Text(paquete.nombre)
-                                                .font(.body)
-                                                .lineLimit(1)
-                                            Text(paquete.estaActivo ? "Parche Activo" : "Listo para aplicar")
-                                                .font(.caption2)
-                                                .foregroundColor(paquete.estaActivo ? .green : .secondary)
+                                            Text(item.nombre).lineLimit(1)
+                                            Text(item.estaActivo ? "Activo" : "Listo").font(.caption2).foregroundColor(item.estaActivo ? .green : .secondary)
                                         }
                                     }
                                 }
-                            }
-                            .onDelete(perform: alBorrar)
+                            }.onDelete(perform: alBorrar)
                         }
                     }
-
                     Section(header: Text("Consola")) {
-                        Text(estadoLog)
-                            .font(.caption.monospaced())
-                            .foregroundColor(.green)
+                        Text(log).font(.caption.monospaced()).foregroundColor(.green)
                     }
-                }
-                .listStyle(.insetGrouped)
+                }.listStyle(.insetGrouped)
 
-                Button(action: { mostrandoImportador = true }) {
-                    HStack {
-                        Image(systemName: "plus.circle.fill")
-                        Text("Importar Paquete .3105")
-                            .bold()
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
-                .padding(.horizontal)
-                .padding(.bottom, 10)
-            }
-            .navigationBarHidden(true)
-        }
-        .navigationViewStyle(.stack)
+                Button(action: { importando = true }) {
+                    Label("Importar Paquete .3105", systemImage: "plus.circle.fill").bold().frame(maxWidth: .infinity).padding(.vertical, 8)
+                }.buttonStyle(.borderedProminent).tint(.red).padding(.horizontal).padding(.bottom, 8)
+            }.navigationBarHidden(true)
+        }.navigationViewStyle(.stack)
     }
 }
 
-struct DetallePaqueteView: View {
+struct DetalleView: View {
     @Binding var paquete: PaqueteItem
-    @Binding var estadoLog: String
-    @State private var mostrandoExportar = false
+    @Binding var log: String
+    @State private var exportando = false
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text(paquete.nombre)
-                    .font(.title2.bold())
-                    .padding(.horizontal)
+            VStack(alignment: .leading, spacing: 18) {
+                Text(paquete.nombre).font(.title2.bold()).padding(.horizontal)
+                Text("Información del Parche").font(.subheadline.bold()).foregroundColor(.secondary).padding(.horizontal)
+                VStack(spacing: 0) {
+                    HStack { Text("Privacidad"); Spacer(); Label("Público", systemImage: "eye").foregroundColor(.secondary) }.padding()
+                    Divider().padding(.leading)
+                    HStack { Text("Contraseña"); Spacer(); Label("Sin contraseña", systemImage: "lock.open").foregroundColor(.secondary) }.padding()
+                }.background(Color(UIColor.secondarySystemBackground)).cornerRadius(14).padding(.horizontal)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Información del Parche")
-                        .font(.subheadline.bold())
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal)
-
-                    VStack(spacing: 0) {
-                        HStack {
-                            Text("Privacidad")
+                VStack(spacing: 0) {
+                    Button(action: {
+                        paquete.estaActivo.toggle()
+                        log = paquete.estaActivo ? "[OK] \(paquete.nombre) aplicado." : "[*] \(paquete.nombre) restaurado."
+                    }) {
+                        HStack(spacing: 12) {
+                            Image(systemName: paquete.estaActivo ? "checkmark.shield.fill" : "shield.fill").foregroundColor(.red).font(.title3)
+                            Text(paquete.estaActivo ? "Parche Aplicado" : "Aplicar Parche").foregroundColor(.primary).bold()
                             Spacer()
-                            HStack(spacing: 6) {
-                                Image(systemName: "eye")
-                                Text("Público")
-                            }
-                            .foregroundColor(.secondary)
-                        }
-                        .padding()
-
-                        Divider().padding(.leading)
-
-                        HStack {
-                            Text("Contraseña")
-                            Spacer()
-                            HStack(spacing: 6) {
-                                Image(systemName: "lock.open")
-                                Text("Sin contraseña")
-                            }
-                            .foregroundColor(.secondary)
-                        }
-                        .padding()
+                        }.padding()
                     }
-                    .background(Color(UIColor.secondarySystemBackground))
-                    .cornerRadius(14)
-                    .padding(.horizontal)
-                }
+                    Divider().padding(.leading)
+                    Button(action: { exportando = true }) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "square.and.arrow.up").foregroundColor(.red).font(.title3)
+                            Text("Exportar .3105").foregroundColor(.primary).bold()
+                            Spacer()
+                        }.padding()
+                    }
+                }.background(Color(UIColor.secondarySystemBackground)).cornerRadius(14).padding(.horizontal)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    VStack(spacing: 0) {
-                        Button(action: {
-                            paquete.estaActivo.toggle()
-                            estadoLog = paquete.estaActivo
-                                ? "[OK] Parche \(paquete.nombre) activado."
-                                : "[*] Parche \(paquete.nombre) restaurado."
-                        }) {
-                            HStack(spacing: 12) {
+                Text(paquete.estaActivo ? "La aplicación está bloqueada mientras este parche esté activo. Cierra las apps objetivo antes de restaurar archivos." : "Toca Aplicar Parche para activar o Exportar .3105 para compartir.")
+                    .font(.caption).foregroundColor(.secondary).padding(.horizontal)
+            }.padding(.top, 10)
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $exportando) { CompartirSheet(items: [paquete.url]) }
+    }
+}
+
+struct InstaladosView: View {
+    @Binding var paquetes: [PaqueteItem]
+    @Binding var log: String
+    var body: some View {
+        NavigationView {
+            List {
+                ForEach($paquetes) { $p in
+                    if p.estaActivo {
+                        NavigationLink(destination: DetalleView(paquete: $p, log: $log)) {
+                            Label(p.nombre, systemImage: "checkmark.shield.fill").foregroundColor(.red)
+                        }
+                    }
+                }
+            }.navigationTitle("Instalados")
+        }.navigationViewStyle(.stack)
+    }
+}
+
+struct ArchivosView: View {
+    @Binding var paquetes: [PaqueteItem]
+    @Binding var importando: Bool
+    var body: some View {
+        NavigationView {
+            List(paquetes) { Label($0.nombre, systemImage: "doc.fill").foregroundColor(.red) }
+                .navigationTitle("Archivos")
+                .toolbar { Button(action: { importando = true }) { Image(systemName: "plus") } }
+        }.navigationViewStyle(.stack)
+    }
+}
+
+struct SelectorArchivos: UIViewControllerRepresentable {
+    var alElegir: ([URL]) -> Void
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let p = UIDocumentPickerViewController(forOpeningContentTypes: [.data, .content, .item], asCopy: true)
+        p.allowsMultipleSelection = true; p.delegate = context.coordinator; return p
+    }
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let parent: SelectorArchivos
+        init(_ parent: SelectorArchivos) { self.parent = parent }
