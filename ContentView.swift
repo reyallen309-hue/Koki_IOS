@@ -4,9 +4,7 @@ import UniformTypeIdentifiers
 @main
 struct KokiIOSApp: App {
     var body: some Scene {
-        WindowGroup {
-            MainTabView().preferredColorScheme(.dark)
-        }
+        WindowGroup { MainTabView().preferredColorScheme(.dark) }
     }
 }
 
@@ -22,7 +20,7 @@ struct MainTabView: View {
     @State private var paquetes: [PaqueteItem] = []
     @State private var importando = false
     @State private var log = "Esperando acción..."
-    let docsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
 
     var body: some View {
         TabView(selection: $tab) {
@@ -33,15 +31,12 @@ struct MainTabView: View {
             ArchivosView(paquetes: $paquetes, importando: $importando)
                 .tabItem { Label("Archivos", systemImage: "folder.fill") }.tag(2)
         }
-        .tint(.red)
-        .onAppear(perform: cargar)
-        .sheet(isPresented: $importando) {
-            SelectorArchivos { importar($0) }
-        }
+        .tint(.red).onAppear(perform: cargar)
+        .sheet(isPresented: $importando) { SelectorArchivos { importar($0) } }
     }
 
     func cargar() {
-        let urls = (try? FileManager.default.contentsOfDirectory(at: docsURL, includingPropertiesForKeys: nil)) ?? []
+        let urls = (try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil)) ?? []
         paquetes = urls.map { PaqueteItem(url: $0) }
     }
 
@@ -49,7 +44,7 @@ struct MainTabView: View {
         for url in urls {
             let ok = url.startAccessingSecurityScopedResource()
             defer { if ok { url.stopAccessingSecurityScopedResource() } }
-            let dest = docsURL.appendingPathComponent(url.lastPathComponent)
+            let dest = docs.appendingPathComponent(url.lastPathComponent)
             try? FileManager.default.removeItem(at: dest)
             try? FileManager.default.copyItem(at: url, to: dest)
         }
@@ -90,8 +85,7 @@ struct InicioView: View {
                     }
                     Divider()
                     HStack {
-                        Text("Motor:").font(.caption).foregroundColor(.secondary)
-                        Spacer()
+                        Text("Motor:").font(.caption).foregroundColor(.secondary); Spacer()
                         Text(motor).font(.caption.monospaced()).foregroundColor(.green)
                     }
                 }.padding().background(Color(UIColor.secondarySystemBackground)).cornerRadius(16).padding(.horizontal)
@@ -114,9 +108,7 @@ struct InicioView: View {
                             }.onDelete(perform: alBorrar)
                         }
                     }
-                    Section(header: Text("Consola")) {
-                        Text(log).font(.caption.monospaced()).foregroundColor(.green)
-                    }
+                    Section(header: Text("Consola")) { Text(log).font(.caption.monospaced()).foregroundColor(.green) }
                 }.listStyle(.insetGrouped)
 
                 Button(action: { importando = true }) {
@@ -150,16 +142,14 @@ struct DetalleView: View {
                     }) {
                         HStack(spacing: 12) {
                             Image(systemName: paquete.estaActivo ? "checkmark.shield.fill" : "shield.fill").foregroundColor(.red).font(.title3)
-                            Text(paquete.estaActivo ? "Parche Aplicado" : "Aplicar Parche").foregroundColor(.primary).bold()
-                            Spacer()
+                            Text(paquete.estaActivo ? "Parche Aplicado" : "Aplicar Parche").foregroundColor(.primary).bold(); Spacer()
                         }.padding()
                     }
                     Divider().padding(.leading)
                     Button(action: { exportando = true }) {
                         HStack(spacing: 12) {
                             Image(systemName: "square.and.arrow.up").foregroundColor(.red).font(.title3)
-                            Text("Exportar .3105").foregroundColor(.primary).bold()
-                            Spacer()
+                            Text("Exportar .3105").foregroundColor(.primary).bold(); Spacer()
                         }.padding()
                     }
                 }.background(Color(UIColor.secondarySystemBackground)).cornerRadius(14).padding(.horizontal)
@@ -214,3 +204,9 @@ struct SelectorArchivos: UIViewControllerRepresentable {
     class Coordinator: NSObject, UIDocumentPickerDelegate {
         let parent: SelectorArchivos
         init(_ parent: SelectorArchivos) { self.parent = parent }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { parent.alElegir(urls) }
+    }
+}
+
+struct CompartirSheet: UIViewControllerRepresentable {
+    var items: [Any]
