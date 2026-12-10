@@ -32,6 +32,7 @@ struct MainTabView: View {
                 .tabItem { Label("Archivos", systemImage: "folder.fill") }.tag(2)
         }
         .tint(.red).onAppear(perform: cargar)
+        .onOpenURL { url in importar([url]) }
         .sheet(isPresented: $importando) { SelectorArchivos { importar($0) } }
     }
 
@@ -122,7 +123,6 @@ struct InicioView: View {
 struct DetalleView: View {
     @Binding var paquete: PaqueteItem
     @Binding var log: String
-    @State private var exportando = false
 
     var body: some View {
         ScrollView {
@@ -146,7 +146,7 @@ struct DetalleView: View {
                         }.padding()
                     }
                     Divider().padding(.leading)
-                    Button(action: { exportando = true }) {
+                    ShareLink(item: paquete.url) {
                         HStack(spacing: 12) {
                             Image(systemName: "square.and.arrow.up").foregroundColor(.red).font(.title3)
                             Text("Exportar .3105").foregroundColor(.primary).bold(); Spacer()
@@ -157,9 +157,7 @@ struct DetalleView: View {
                 Text(paquete.estaActivo ? "La aplicación está bloqueada mientras este parche esté activo. Cierra las apps objetivo antes de restaurar archivos." : "Toca Aplicar Parche para activar o Exportar .3105 para compartir.")
                     .font(.caption).foregroundColor(.secondary).padding(.horizontal)
             }.padding(.top, 10)
-        }
-        .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $exportando) { CompartirSheet(items: [paquete.url]) }
+        }.navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -196,7 +194,7 @@ struct ArchivosView: View {
 struct SelectorArchivos: UIViewControllerRepresentable {
     var alElegir: ([URL]) -> Void
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let p = UIDocumentPickerViewController(forOpeningContentTypes: [.data, .content, .item], asCopy: true)
+        let p = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
         p.allowsMultipleSelection = true; p.delegate = context.coordinator; return p
     }
     func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
@@ -207,6 +205,3 @@ struct SelectorArchivos: UIViewControllerRepresentable {
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { parent.alElegir(urls) }
     }
 }
-
-struct CompartirSheet: UIViewControllerRepresentable {
-    var items: [Any]
