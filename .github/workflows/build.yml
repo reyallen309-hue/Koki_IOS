@@ -20,7 +20,7 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
-          xcodebuild -project KOKI_IOS.xcodeproj -scheme KOKI_IOS -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          xcodebuild -project KOKI_IOS.xcodeproj -scheme KOKI_IOS -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" VALIDATE_PRODUCT=NO
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/KOKI_IOS.app Payload/
           zip -r KOKI_IOS.ipa Payload
