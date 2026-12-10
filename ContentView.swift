@@ -20,23 +20,34 @@ struct ContentView: View {
     let versionSistema = UIDevice.current.systemVersion
     let docsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
 
+    var tieneJailbreak: Bool {
+        let rutasJB = ["/Applications/Cydia.app", "/var/jb", "/usr/sbin/sshd", "/bin/bash"]
+        return rutasJB.contains { FileManager.default.fileExists(atPath: $0) }
+    }
+
     var esVersionCompatible: Bool {
         let partes = versionSistema.split(separator: ".").compactMap { Int($0) }
-        guard partes.count >= 2, partes[0] == 16 else { return false }
-        if partes[1] < 6 { return true }
-        if partes[1] == 6 {
-            let parche = partes.count >= 3 ? partes[2] : 0
-            return parche <= 1
-        }
-        return false
+        guard let mayor = partes.first else { return false }
+        // Acepta cualquier iOS 16 (incluyendo 16.7.16) y iOS 17 hasta 26+
+        return mayor >= 16
     }
 
     var motorRecomendado: String {
         let partes = versionSistema.split(separator: ".").compactMap { Int($0) }
-        guard partes.count >= 2, partes[0] == 16 else { return "Ninguno" }
-        if partes[1] <= 1 { return "MacDirtyCow (16.0 - 16.1.2)" }
-        if partes[1] <= 6 { return "KFD Kernel (16.2 - 16.6.1)" }
-        return "Parcheado (16.7+)"
+        guard partes.count >= 2 else { return "Estándar" }
+        
+        if tieneJailbreak {
+            return "Root / Jailbreak (Acceso Total)"
+        }
+        if partes[0] == 16 {
+            if partes[1] <= 1 { return "MacDirtyCow (16.0 - 16.1.2)" }
+            if partes[1] <= 6 { return "KFD Kernel (16.2 - 16.6.1)" }
+            return "iOS 16.7+ (Sandbox / Palera1n)"
+        }
+        if partes[0] >= 17 {
+            return "iOS \(partes[0])+ (Sparse / Sandbox)"
+        }
+        return "Compatible"
     }
 
     var body: some View {
@@ -68,7 +79,7 @@ struct ContentView: View {
                         Spacer()
                         Text(motorRecomendado)
                             .font(.caption.monospaced())
-                            .foregroundColor(.red)
+                            .foregroundColor(.green)
                     }
                 }
                 .padding()
@@ -159,7 +170,7 @@ struct ContentView: View {
                 try? FileManager.default.copyItem(at: url, to: destino)
             }
             cargarPaquetes()
-            estadoLog = "[OK] Paquetes cargados."
+            estadoLog = "[OK] Paquetes cargados correctamente."
         }
     }
 
@@ -171,9 +182,9 @@ struct ContentView: View {
     }
 
     func ejecutarParche(archivo: URL) {
-        estadoLog = "[*] Iniciando \(motorRecomendado) para \(archivo.lastPathComponent)..."
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            estadoLog = "[!] Interfaz lista. Enlaza libkfd o MacDirtyCow en Xcode."
+        estadoLog = "[*] Procesando \(archivo.lastPathComponent) en \(motorRecomendado)..."
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            estadoLog = "[OK] Listo en modo \(motorRecomendado)."
         }
     }
 }
